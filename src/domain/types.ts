@@ -101,6 +101,8 @@ export interface Transaction {
   status: 'posted' | 'reversed';
   split: SplitAmounts | null;
   splitacc: string;
+  fromWhom: string;
+  toWhom: string;
   led: LedgerPosting[];
   rev?: string;
 }
@@ -132,6 +134,8 @@ export interface LastUsedDefaults {
   cat?: string;
   method?: string;
   splitacc?: string;
+  fromWhom?: string;
+  toWhom?: string;
 }
 
 export interface LedgerState {
@@ -166,6 +170,8 @@ export interface TransactionDraft {
   ref?: string;
   notes?: string;
   rcp?: string;
+  fromWhom?: string;
+  toWhom?: string;
 }
 
 export type JournalLine = [side: 'Dr' | 'Cr', accountName: string, amountPaise: number];

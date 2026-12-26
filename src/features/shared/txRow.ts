@@ -43,6 +43,9 @@ export function renderTransactionRow(tx: Transaction): string {
       ? `Personal (${escapeHtml(getOwnerName(store.state, tx.pers))})`
       : '';
   const destMeta = tx.dst ? ` → ${escapeHtml(getAccountName(store.state, tx.dst))}` : '';
+  const transferMeta = tx.type === 'transfer'
+    ? `${tx.fromWhom ? ` · From: ${escapeHtml(tx.fromWhom)}` : ''}${tx.toWhom ? ` · To: ${escapeHtml(tx.toWhom)}` : ''}`
+    : '';
   const reverseBtn =
     tx.status === 'posted' && tx.type !== 'reversal'
       ? `<br><button type="button" class="b g sm" data-rev="${escapeHtml(tx.id)}">Reverse</button>`
@@ -53,7 +56,7 @@ export function renderTransactionRow(tx: Transaction): string {
       <div class="av ${flowClass}">${icon}</div>
       <div class="d">
         <b>${escapeHtml(tx.desc || TX_TYPES[tx.type].l)}</b> ${statusTag}${receiptTag}<br>
-        <span class="k">${tx.date} · ${TX_TYPES[tx.type].l}${tx.cat ? ` · ${escapeHtml(tx.cat)}` : ''}${splitMeta} · ${sourceMeta}${destMeta} · ${tx.id}</span><br>
+        <span class="k">${tx.date} · ${TX_TYPES[tx.type].l}${tx.cat ? ` · ${escapeHtml(tx.cat)}` : ''}${splitMeta} · ${sourceMeta}${destMeta}${transferMeta} · ${tx.id}</span><br>
         <span class="tag by">Added by ${escapeHtml(getOwnerName(store.state, tx.by))}</span>
       </div>
       <div class="a num ${flowClass}">${formatINR(tx.amt)}${reverseBtn}</div>

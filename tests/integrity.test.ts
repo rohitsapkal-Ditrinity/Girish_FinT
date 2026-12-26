@@ -69,6 +69,8 @@ describe('Ledger Integrity Verifier', () => {
       status: 'posted',
       split: null,
       splitacc: '',
+      fromWhom: '',
+      toWhom: '',
       led: [['A1', -5000]],
     });
 

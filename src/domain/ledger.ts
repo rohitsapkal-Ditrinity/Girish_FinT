@@ -253,6 +253,8 @@ export function postTransaction(
     status: 'posted',
     split: isSplit ? { c: cash, u: upi } : null,
     splitacc: isSplit ? f.splitacc || '' : '',
+    fromWhom: f.fromWhom || '',
+    toWhom: f.toWhom || '',
     led: [],
   };
 

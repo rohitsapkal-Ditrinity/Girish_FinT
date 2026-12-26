@@ -15,20 +15,38 @@ import {
 import { commitMutation, notify, store, triggerRender } from '@/state/store';
 import { askModal } from '@/ui/components/modal';
 import { qs, qsa } from '@/ui/helpers/dom';
+import { getPageSlice, renderPagination } from '@/ui/components/pagination';
 
 export function renderAccountsView(): string {
-  const { state } = store;
+  const { state, accountsFilter } = store;
+  const q = accountsFilter.q.toLowerCase();
+  const status = accountsFilter.status;
+
+  const filteredAccounts = state.accounts.filter((a) => {
+    const matchesQ = !q || a.name.toLowerCase().includes(q) || a.type.toLowerCase().includes(q);
+    const matchesStatus = !status || a.status === status;
+    return matchesQ && matchesStatus;
+  });
+
+  const slice = getPageSlice(filteredAccounts.length, accountsFilter.page, accountsFilter.size);
+  accountsFilter.page = slice.page;
 
   return `
     <h2>Accounts</h2>
-    ${state.accounts
+    <div class="card noprint">
+      <div class="fg" style="grid-template-columns: 1fr auto auto; gap: 8px; align-items: end;">
+        <div><label>Search</label><input id="acc-q" value="${escapeHtml(accountsFilter.q)}" placeholder="Name or type"></div>
+        <div><label>Status</label><select id="acc-status"><option value="">All</option><option value="active" ${status === 'active' ? 'selected' : ''}>Active</option><option value="closed" ${status === 'closed' ? 'selected' : ''}>Closed</option></select></div>
+      </div>
+    </div>
+    ${filteredAccounts.slice(slice.start, slice.end)
       .map(
         (a) => `
       <div class="card">
         <div class="row" style="border:0">
           <div>
             <b>${escapeHtml(a.name)}</b><br>
-            <span class="k">${escapeHtml(a.type)} · opened ${formatINR(a.open)}</span>
+            <span class="k">${escapeHtml(a.type)} · opened ${formatINR(a.open)} · ${a.status}</span>
           </div>
           <div class="a num">
             ${formatINR(getOperatingAccountBalance(a, state.tx))}<br>
@@ -37,7 +55,8 @@ export function renderAccountsView(): string {
         </div>
       </div>`
       )
-      .join('')}
+      .join('') || '<p class="k">No accounts match.</p>'}
+    ${renderPagination('acc', slice, accountsFilter.size)}
     <div class="card">
       <h2>New account</h2>
       <label>Name</label>
@@ -162,6 +181,35 @@ export function bindAccountsView(root: HTMLElement): void {
       }
     });
 
+    triggerRender();
+  });
+
+  qs<HTMLInputElement>('#acc-q', root)?.addEventListener('change', (e) => {
+    store.accountsFilter.q = (e.target as HTMLInputElement).value;
+    store.accountsFilter.page = 1;
+    triggerRender();
+  });
+
+  qs<HTMLSelectElement>('#acc-status', root)?.addEventListener('change', (e) => {
+    store.accountsFilter.status = (e.target as HTMLSelectElement).value;
+    store.accountsFilter.page = 1;
+    triggerRender();
+  });
+
+  qs<HTMLElement>('[data-pager="acc"]', root)?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest('button[data-page]') as HTMLButtonElement | null;
+    if (!btn || btn.hasAttribute('disabled')) return;
+    const page = Number(btn.dataset.page);
+    if (Number.isFinite(page)) {
+      store.accountsFilter.page = page;
+      triggerRender();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  qs<HTMLSelectElement>('[data-pager="acc"] .pager-size', root)?.addEventListener('change', (e) => {
+    store.accountsFilter.size = Number((e.target as HTMLSelectElement).value);
+    store.accountsFilter.page = 1;
     triggerRender();
   });
 }

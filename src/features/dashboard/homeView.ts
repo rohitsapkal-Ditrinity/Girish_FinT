@@ -13,6 +13,7 @@ import type { TransactionType } from '@/domain/types';
 import { bindReversalButtons, renderTransactionRow } from '@/features/shared/txRow';
 import { commitMutation, store, triggerRender } from '@/state/store';
 import { qs, qsa } from '@/ui/helpers/dom';
+import { getPageSlice, renderPagination } from '@/ui/components/pagination';
 
 const QUICK_ACTIONS: ReadonlyArray<[type: TransactionType, label: string, glyph: string]> = [
   ['expense', 'Expense', '↑'],
@@ -59,7 +60,10 @@ export function renderHomeView(): string {
     (t) =>
       (!homeFilter.from || t.date >= homeFilter.from) &&
       (!homeFilter.to || t.date <= homeFilter.to)
-  );
+  ).reverse();
+
+  const slice = getPageSlice(filtered.length, homeFilter.page, homeFilter.size);
+  homeFilter.page = slice.page;
 
   const cashAvailable = sumBy(state.accounts, (a) => getOperatingAccountBalance(a, state.tx));
   const totalIncome = sumBy(filtered, incomeContribution);
@@ -253,7 +257,8 @@ export function renderHomeView(): string {
     </div>
     <div class="card">
       <h2>Recent</h2>
-      ${filtered.slice(-6).reverse().map(renderTransactionRow).join('') || '<p class="k">Nothing recorded yet.</p>'}
+      ${filtered.slice(slice.start, slice.end).map(renderTransactionRow).join('') || '<p class="k">Nothing recorded yet.</p>'}
+      ${renderPagination('home', slice, homeFilter.size)}
     </div>
   `;
 }
@@ -262,17 +267,20 @@ export function bindHomeView(root: HTMLElement): void {
 
   qs<HTMLInputElement>('#hf-from', root)?.addEventListener('change', (e) => {
     store.homeFilter.from = (e.target as HTMLInputElement).value;
+    store.homeFilter.page = 1;
     triggerRender();
   });
 
   qs<HTMLInputElement>('#hf-to', root)?.addEventListener('change', (e) => {
     store.homeFilter.to = (e.target as HTMLInputElement).value;
+    store.homeFilter.page = 1;
     triggerRender();
   });
 
   qs('#hf-clear', root)?.addEventListener('click', () => {
     store.homeFilter.from = '';
     store.homeFilter.to = '';
+    store.homeFilter.page = 1;
     triggerRender();
   });
 
@@ -308,4 +316,21 @@ export function bindHomeView(root: HTMLElement): void {
   });
 
   bindReversalButtons(root);
+
+  qs<HTMLElement>('[data-pager="home"]', root)?.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest('button[data-page]') as HTMLButtonElement | null;
+    if (!btn || btn.hasAttribute('disabled')) return;
+    const page = Number(btn.dataset.page);
+    if (Number.isFinite(page)) {
+      store.homeFilter.page = page;
+      triggerRender();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  qs<HTMLSelectElement>('[data-pager="home"] .pager-size', root)?.addEventListener('change', (e) => {
+    store.homeFilter.size = Number((e.target as HTMLSelectElement).value);
+    store.homeFilter.page = 1;
+    triggerRender();
+  });
 }

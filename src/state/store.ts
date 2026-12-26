@@ -38,6 +38,15 @@ export interface AuditFilters {
 export interface HomeDateFilter {
   from: string;
   to: string;
+  page: number;
+  size: number;
+}
+
+export interface AccountsFilters {
+  q: string;
+  status: string;
+  page: number;
+  size: number;
 }
 
 export interface AddDraftState {
@@ -58,6 +67,7 @@ export interface SessionStore {
   homeFilter: HomeDateFilter;
   activityFilter: ActivityFilters;
   auditFilter: AuditFilters;
+  accountsFilter: AccountsFilters;
   integrityResults: IntegrityCheckResult[];
   lastActivityAt: number;
   /** Bumped on every local mutation; lets background sync detect edits made while it was fetching. */
@@ -79,9 +89,10 @@ export const store: SessionStore = {
   view: 'home',
   addType: 'expense',
   addDraft: { key: generateUuid(), busy: false, rcp: '' },
-  homeFilter: { from: '', to: '' },
+  homeFilter: { from: '', to: '', page: 1, size: 10 },
   activityFilter: { q: '', type: '', acct: '', owner: '', page: 1, size: 25 },
   auditFilter: { q: '', a: '', o: '', from: '', to: '', page: 1, size: 25 },
+  accountsFilter: { q: '', status: '', page: 1, size: 25 },
   integrityResults: [],
   lastActivityAt: Date.now(),
   mutationSeq: 0,

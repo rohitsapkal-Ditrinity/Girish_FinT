@@ -131,8 +131,9 @@ export function renderAddEntryView(): string {
 
   const payFrom = Boolean(def.s && !def.d);
   const payInto = Boolean(def.d && !def.s);
-  const canPay = ['income', 'expense', 'supplier', 'refund'].includes(addType);
-  const methodDefault = payFrom || payInto ? (lastDefaults.method ?? 'Cash') : '';
+  const isTransfer = addType === 'transfer';
+  const canPay = ['income', 'expense', 'supplier', 'refund', 'transfer'].includes(addType);
+  const methodDefault = payFrom || payInto || isTransfer ? (lastDefaults.method ?? 'Cash') : '';
 
   const findAccountForMethod = (method: string): string => {
     const regex = METHOD_ACCOUNT_REGEX[method];
@@ -157,6 +158,16 @@ export function renderAddEntryView(): string {
       ? methodDefault
       : 'Cash'
     : 'Cash';
+  const transferFromSel = isTransfer
+    ? payMethods.includes(lastDefaults.src ?? '')
+      ? (lastDefaults.src ?? methodDefault)
+      : methodDefault
+    : 'Cash';
+  const transferToSel = isTransfer
+    ? payMethods.includes(lastDefaults.dst ?? '')
+      ? (lastDefaults.dst ?? methodDefault)
+      : methodDefault
+    : 'Cash';
   const isSplit = payFrom ? paySel === 'Cash+UPI' : methodDefault === 'Cash+UPI';
 
   const splitAccDefault = hasAccount(lastDefaults.splitacc)
@@ -173,6 +184,10 @@ export function renderAddEntryView(): string {
         : findAccountForMethod(paySel);
   const intoDst =
     intoSel === 'Cash+UPI' ? findAccountForMethod('Cash') : findAccountForMethod(intoSel);
+  const transferFromSrc =
+    transferFromSel === 'Cash+UPI' ? findAccountForMethod('Cash') : findAccountForMethod(transferFromSel);
+  const transferToDst =
+    transferToSel === 'Cash+UPI' ? findAccountForMethod('Cash') : findAccountForMethod(transferToSel);
 
   const splitBox = `
     <div id="splitbox" style="display:${isSplit ? '' : 'none'}">
@@ -246,13 +261,28 @@ export function renderAddEntryView(): string {
       <input type="hidden" id="f_method" value="${escapeHtml(paySel === 'personal' ? '' : paySel)}">
       ${canPay ? splitBox : ''}
     `
-    : def.s
-      ? `<label>${def.d ? 'From account' : 'Paid from'}</label>${renderChips(
-          'src',
-          def.pers ? [...accountOptions, ['personal', 'Paid personally']] : accountOptions,
-          srcDefault
-        )}`
-      : '<input type="hidden" id="f_src">';
+    : isTransfer
+      ? `
+        <label>From account</label>
+        <div class="chips w" id="c_src">
+          ${payMethods
+            .map(
+              (m) =>
+                `<button type="button" class="chip ${m === transferFromSel ? 'on' : ''}" data-pick-transfer-from="${escapeHtml(m)}">${escapeHtml(m)}</button>`
+            )
+            .join('')}
+        </div>
+        <input type="hidden" id="f_src" value="${escapeHtml(transferFromSrc)}">
+        <input type="hidden" id="f_method" value="${escapeHtml(transferFromSel)}">
+        ${splitBox}
+      `
+      : def.s
+        ? `<label>${def.d ? 'From account' : 'Paid from'}</label>${renderChips(
+            'src',
+            def.pers ? [...accountOptions, ['personal', 'Paid personally']] : accountOptions,
+            srcDefault
+          )}`
+        : '<input type="hidden" id="f_src">';
 
   const dstSection = payInto
     ? `
@@ -269,9 +299,24 @@ export function renderAddEntryView(): string {
       <input type="hidden" id="f_method" value="${escapeHtml(intoSel)}">
       ${canPay ? splitBox : ''}
     `
-    : def.d
-      ? `<label>To account</label>${renderChips('dst', accountOptions, dstDefault)}`
-      : '<input type="hidden" id="f_dst">';
+    : isTransfer
+      ? `
+        <label>To account</label>
+        <div class="chips w" id="c_dst">
+          ${payMethods
+            .map(
+              (m) =>
+                `<button type="button" class="chip ${m === transferToSel ? 'on' : ''}" data-pick-transfer-to="${escapeHtml(m)}">${escapeHtml(m)}</button>`
+            )
+            .join('')}
+        </div>
+        <input type="hidden" id="f_dst" value="${escapeHtml(transferToDst)}">
+        <input type="hidden" id="f_method" value="${escapeHtml(transferToSel)}">
+        ${splitBox}
+      `
+      : def.d
+        ? `<label>To account</label>${renderChips('dst', accountOptions, dstDefault)}`
+        : '<input type="hidden" id="f_dst">';
 
   return `
     <h2>Add entry</h2>
@@ -312,18 +357,24 @@ export function renderAddEntryView(): string {
         Add receipt photo or PDF
         <input type="file" id="f_rcp_file" accept="image/*,application/pdf" hidden>
       </label>
-      <details class="more" ${addType === 'adjust' ? 'open' : ''}>
+      <details class="more" ${addType === 'adjust' || addType === 'transfer' ? 'open' : ''}>
         <summary>More details (vendor, note, reference)</summary>
         ${
           canPay
             ? `<label>Vendor / customer</label><input id="f_vendor" list="vl"><datalist id="vl">${vendors.map((v) => `<option value="${escapeHtml(v)}">`).join('')}</datalist>`
             : ''
         }
+        ${isTransfer ? `
+          <label>From (whom)</label>
+          <input id="f_fromWhom" placeholder="e.g. Main account / Partner name" autocomplete="off">
+          <label>To (whom)</label>
+          <input id="f_toWhom" placeholder="e.g. Savings account / Partner name" autocomplete="off">
+        ` : ''}
         <label>Description</label>
         <input id="f_desc" placeholder="Leave blank to use the category">
         <label>Reference no.</label>
         <input id="f_ref">
-        <label>Notes${addType === 'adjust' ? ' (reason required)' : ''}</label>
+        <label>Notes${addType === 'adjust' || addType === 'transfer' ? ' (reason required)' : ''}</label>
         <textarea id="f_notes" rows="2"></textarea>
       </details>
     </div>
@@ -358,6 +409,8 @@ function submitEntry(addAnother: boolean, root: HTMLElement): void {
     desc: val('desc') || val('cat'),
     ref: val('ref'),
     notes: val('notes'),
+    fromWhom: val('fromWhom'),
+    toWhom: val('toWhom'),
   };
 
   const isSplit = draft.method === 'Cash+UPI';
@@ -376,6 +429,12 @@ function submitEntry(addAnother: boolean, root: HTMLElement): void {
 
   if (TX_TYPES[store.addType].c && !draft.cat) {
     notify('Tap a category.', true);
+    return;
+  }
+
+  if (store.addType === 'transfer' && !draft.notes?.trim()) {
+    notify('Transfer reason is required.', true);
+    qs<HTMLTextAreaElement>('#f_notes', root)?.focus();
     return;
   }
 
@@ -404,6 +463,8 @@ function submitEntry(addAnother: boolean, root: HTMLElement): void {
       cat: draft.cat,
       method: draft.method,
       splitacc: draft.splitacc,
+      fromWhom: draft.fromWhom,
+      toWhom: draft.toWhom,
     };
   });
 
@@ -555,6 +616,62 @@ export function bindAddEntryView(root: HTMLElement): void {
   qsa<HTMLButtonElement>('[data-pick-into]', root).forEach((btn) => {
     btn.addEventListener('click', () => {
       const val = btn.dataset.pickInto ?? '';
+      qsa('#c_dst .chip', root).forEach((c) => c.classList.toggle('on', c === btn));
+
+      let dstId = '';
+      let secondId = '';
+      if (val === 'Cash+UPI') {
+        dstId = getOrCreateMethodAccount('Cash');
+        secondId = getOrCreateMethodAccount('UPI');
+      } else {
+        dstId = getOrCreateMethodAccount(val);
+      }
+
+      const dstInput = qs<HTMLInputElement>('#f_dst', root);
+      const methodInput = qs<HTMLInputElement>('#f_method', root);
+      const splitAccInput = qs<HTMLInputElement>('#f_splitacc', root);
+      const splitBox = qs<HTMLElement>('#splitbox', root);
+      const amtBox = qs<HTMLElement>('#amtbox', root);
+
+      if (dstInput) dstInput.value = dstId;
+      if (methodInput) methodInput.value = val;
+      if (splitAccInput && secondId) splitAccInput.value = secondId;
+      if (splitBox) splitBox.style.display = val === 'Cash+UPI' ? '' : 'none';
+      if (amtBox) amtBox.style.display = val === 'Cash+UPI' ? 'none' : '';
+    });
+  });
+
+  qsa<HTMLButtonElement>('[data-pick-transfer-from]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.pickTransferFrom ?? '';
+      qsa('#c_src .chip', root).forEach((c) => c.classList.toggle('on', c === btn));
+
+      let srcId = '';
+      let secondId = '';
+      if (val === 'Cash+UPI') {
+        srcId = getOrCreateMethodAccount('Cash');
+        secondId = getOrCreateMethodAccount('UPI');
+      } else {
+        srcId = getOrCreateMethodAccount(val);
+      }
+
+      const srcInput = qs<HTMLInputElement>('#f_src', root);
+      const methodInput = qs<HTMLInputElement>('#f_method', root);
+      const splitAccInput = qs<HTMLInputElement>('#f_splitacc', root);
+      const splitBox = qs<HTMLElement>('#splitbox', root);
+      const amtBox = qs<HTMLElement>('#amtbox', root);
+
+      if (srcInput) srcInput.value = srcId;
+      if (methodInput) methodInput.value = val;
+      if (splitAccInput && secondId) splitAccInput.value = secondId;
+      if (splitBox) splitBox.style.display = val === 'Cash+UPI' ? '' : 'none';
+      if (amtBox) amtBox.style.display = val === 'Cash+UPI' ? 'none' : '';
+    });
+  });
+
+  qsa<HTMLButtonElement>('[data-pick-transfer-to]', root).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.pickTransferTo ?? '';
       qsa('#c_dst .chip', root).forEach((c) => c.classList.toggle('on', c === btn));
 
       let dstId = '';
